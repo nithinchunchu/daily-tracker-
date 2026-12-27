@@ -70,6 +70,8 @@ html, body {
   color: var(--text);
   line-height: 1.45;
   -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+  overscroll-behavior-y: none;
 }
 
 a {
@@ -1197,19 +1199,54 @@ textarea.notes-input {
   }
 }
 
-/* Smooth slide animations for two-way scroll tab switch */
-@keyframes tabSlideFromBottom {
-  from { opacity: 0.4; transform: translateY(24px); }
-  to { opacity: 1; transform: translateY(0); }
+/* Fast, silky GPU transitions for continuous 6-tab scroll navigation */
+#mainContent {
+  will-change: transform, opacity;
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.13s ease-out;
 }
 
-@keyframes tabSlideFromTop {
-  from { opacity: 0.4; transform: translateY(-24px); }
-  to { opacity: 1; transform: translateY(0); }
+#mainContent.tab-exit-up {
+  opacity: 0.08;
+  transform: translateY(-18px);
 }
 
-.tab-slide-up { animation: tabSlideFromBottom 0.3s cubic-bezier(0.22, 1, 0.36, 1); }
-.tab-slide-down { animation: tabSlideFromTop 0.3s cubic-bezier(0.22, 1, 0.36, 1); }
+#mainContent.tab-exit-down {
+  opacity: 0.08;
+  transform: translateY(18px);
+}
+
+@keyframes tabEnterFromBottom {
+  from { opacity: 0.15; transform: translateY(20px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes tabEnterFromTop {
+  from { opacity: 0.15; transform: translateY(-20px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.tab-slide-up {
+  animation: tabEnterFromBottom 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.tab-slide-down {
+  animation: tabEnterFromTop 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.tab-edge-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
 
 .toast {
   position: fixed;

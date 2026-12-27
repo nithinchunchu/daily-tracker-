@@ -35,6 +35,7 @@
   let expandedNoteDays = {};
   let routineSlideOpen = true;
   let scrollRedirectCooldown = 0;
+  let isSliding = false;
   let lastScrollY = 0;
   let touchStartY = null;
   let toastTimer = null;
@@ -272,9 +273,12 @@
     if (mBtn) mBtn.textContent = theme === "dark" ? "☀️" : "🌙";
   }
 
+  // Also reset slide lock cleanly when switching via tab button
   function setTab(tab) {
     currentTab = tab;
-    scrollRedirectCooldown = Date.now() + 700;
+    isSliding = false;
+    touchStartY = null;
+    scrollRedirectCooldown = Date.now() + 460;
     lastScrollY = 0;
     document.querySelectorAll("[data-tab]").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.tab === tab);
@@ -393,10 +397,10 @@
 
       <section class="card" id="scrollToRoutineGate" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:var(--accent-soft);border-color:var(--accent);">
         <div>
-          <div style="font-weight:700;font-size:0.95rem;">↓ Scroll down to open Today's Routine (${ttDone}/${ttSlots.length}) &amp; Cooking Plan</div>
-          <div class="view-subtitle" style="margin:2px 0 0;">Automatically shifts to the Timetable tab when you scroll past Study Focus.</div>
+          <div style="font-weight:700;font-size:0.95rem;">↓ Scroll past bottom to continue across all tabs</div>
+          <div class="view-subtitle" style="margin:2px 0 0;">Today → Timetable (${ttDone}/${ttSlots.length}) → 30-Day Plan → Tools → Kitchen → Sync</div>
         </div>
-        <button type="button" class="btn btn-primary btn-sm" data-goto-tab="timetable">Open Routine →</button>
+        <button type="button" class="btn btn-primary btn-sm" data-goto-tab="timetable">Next: Routine →</button>
       </section>
     `;
   }
@@ -904,6 +908,70 @@
     `;
   }
 
+  const TAB_ORDER = ["today", "timetable", "plan", "tools", "kitchen", "sync"];
+  const TAB_LABELS = {
+    today: "Today",
+    timetable: "Timetable",
+    plan: "30-Day Plan",
+    tools: "Tools & Links",
+    kitchen: "Kitchen",
+    sync: "Tips & Sync",
+  };
+  let atBottomReady = false;
+  let atTopReady = true;
+  let bottomArmTimer = null;
+  let topArmTimer = null;
+  let touchMovedAtTop = false;
+
+  function getAdjacentTab(dir) {
+    const idx = TAB_ORDER.indexOf(currentTab);
+    if (idx === -1) return null;
+    const nextIdx = dir === "down" ? idx + 1 : idx - 1;
+    return (nextIdx >= 0 && nextIdx < TAB_ORDER.length) ? TAB_ORDER[nextIdx] : null;
+  }
+
+  function renderEdgeBar() {
+    if (currentTab === "today") return ""; // Today already shows the scroll cue card
+    const prev = getAdjacentTab("up");
+    const next = getAdjacentTab("down");
+    return `
+      <div class="tab-edge-bar">
+        ${prev ? `<button type="button" class="btn btn-sm" data-slide-tab="${prev}" data-slide-dir="up">↑ ${esc(TAB_LABELS[prev])}</button>` : "<span></span>"}
+        <span>Scroll past edge to move between tabs</span>
+        ${next ? `<button type="button" class="btn btn-sm btn-primary" data-slide-tab="${next}" data-slide-dir="down">${esc(TAB_LABELS[next])} ↓</button>` : `<span class="badge badge-neutral">End</span>`}
+      </div>
+    `;
+  }
+
+  function maxScrollY() {
+    return Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+  }
+  function isNearPageBottom() {
+    return window.scrollY >= maxScrollY() - 28;
+  }
+  function isAtPageTop() {
+    return window.scrollY <= 16;
+  }
+  function armScrollEdges() {
+    clearTimeout(bottomArmTimer);
+    clearTimeout(topArmTimer);
+    if (maxScrollY() <= 24) {
+      atBottomReady = true;
+      atTopReady = true;
+      return;
+    }
+    if (isNearPageBottom()) {
+      bottomArmTimer = setTimeout(() => { atBottomReady = true; }, 120);
+    } else {
+      atBottomReady = false;
+    }
+    if (isAtPageTop()) {
+      topArmTimer = setTimeout(() => { atTopReady = true; }, 120);
+    } else {
+      atTopReady = false;
+    }
+  }
+
   function render() {
     const main = document.getElementById("mainContent");
     if (currentTab === "today") main.innerHTML = renderTodayView();
@@ -913,8 +981,10 @@
     else if (currentTab === "kitchen") main.innerHTML = renderKitchenView();
     else if (currentTab === "sync") main.innerHTML = renderSyncView();
     else main.innerHTML = renderTodayView();
+    main.innerHTML += renderEdgeBar();
     bindViewEvents();
     updateBadges();
+    armScrollEdges();
   }
 
   function bindDaySwitcher() {
@@ -1046,6 +1116,9 @@
 
     document.querySelectorAll("[data-goto-tab]").forEach((el) => {
       el.addEventListener("click", () => setTab(el.dataset.gotoTab));
+    });
+    document.querySelectorAll("[data-slide-tab]").forEach((el) => {
+      el.addEventListener("click", () => slideToTab(el.dataset.slideTab, el.dataset.slideDir || "down"));
     });
     document.querySelectorAll("[data-goto-kitchen]").forEach((el) => {
       el.addEventListener("click", () => {
@@ -1382,58 +1455,99 @@
     });
   }
 
-  // Two-way seamless scroll slide:
-  // - Today (scroll down at bottom) -> Timetable / Routine tab
-  // - Timetable / Routine (scroll up at top) -> Today tab
-  function isNearPageBottom() {
-    return (window.scrollY + window.innerHeight) >= (document.documentElement.scrollHeight - 24);
-  }
-  function isAtPageTop() {
-    return window.scrollY <= 8;
-  }
   function slideToTab(targetTab, dir) {
-    if (Date.now() < scrollRedirectCooldown || currentTab === targetTab) return;
-    setTab(targetTab);
+    if (!targetTab || isSliding || Date.now() < scrollRedirectCooldown || currentTab === targetTab) return;
+    isSliding = true;
+    atBottomReady = false;
+    atTopReady = false;
+    touchStartY = null;
+    scrollRedirectCooldown = Date.now() + 460;
     const main = document.getElementById("mainContent");
-    if (main) {
-      const cls = dir === "down" ? "tab-slide-up" : "tab-slide-down";
-      main.classList.remove("tab-slide-up", "tab-slide-down");
+    if (!main) {
+      setTab(targetTab);
+      isSliding = false;
+      return;
+    }
+    const exitCls = dir === "down" ? "tab-exit-up" : "tab-exit-down";
+    const enterCls = dir === "down" ? "tab-slide-up" : "tab-slide-down";
+
+    // Fast GPU exit glide (130ms)
+    main.classList.remove("tab-slide-up", "tab-slide-down", "tab-exit-up", "tab-exit-down");
+    void main.offsetWidth;
+    main.classList.add(exitCls);
+
+    setTimeout(() => {
+      // Swap cleanly at scrollY=0 and glide in (260ms)
+      currentTab = targetTab;
+      lastScrollY = 0;
+      document.querySelectorAll("[data-tab]").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.tab === targetTab);
+      });
+      render();
+      window.scrollTo(0, 0);
+      requestAnimationFrame(() => window.scrollTo(0, 0));
+      main.classList.remove("tab-exit-up", "tab-exit-down");
       void main.offsetWidth;
-      main.classList.add(cls);
-      setTimeout(() => main.classList.remove(cls), 340);
-    }
+      main.classList.add(enterCls);
+      setTimeout(() => {
+        main.classList.remove("tab-slide-up", "tab-slide-down");
+        isSliding = false;
+        armScrollEdges();
+      }, 280);
+    }, 130);
   }
+
   window.addEventListener("scroll", () => {
-    const y = window.scrollY;
-    const scrollingDown = y > lastScrollY + 4;
-    lastScrollY = y;
-    if (currentTab === "today" && scrollingDown && y > 40 && isNearPageBottom()) {
-      slideToTab("timetable", "down");
-    }
+    lastScrollY = window.scrollY;
+    armScrollEdges();
   }, { passive: true });
+
   window.addEventListener("wheel", (e) => {
-    if (currentTab === "today" && e.deltaY > 18 && isNearPageBottom()) {
-      e.preventDefault();
-      slideToTab("timetable", "down");
-    } else if (currentTab === "timetable" && e.deltaY < -18 && isAtPageTop()) {
-      e.preventDefault();
-      slideToTab("today", "up");
+    if (isSliding || Date.now() < scrollRedirectCooldown) return;
+    if (e.deltaY > 18 && isNearPageBottom() && (atBottomReady || maxScrollY() <= 24)) {
+      const next = getAdjacentTab("down");
+      if (next) {
+        e.preventDefault();
+        slideToTab(next, "down");
+      }
+    } else if (e.deltaY < -18 && isAtPageTop() && (atTopReady || maxScrollY() <= 24)) {
+      const prev = getAdjacentTab("up");
+      if (prev) {
+        e.preventDefault();
+        slideToTab(prev, "up");
+      }
     }
   }, { passive: false });
+
   window.addEventListener("touchstart", (e) => {
     touchStartY = e.touches && e.touches.length ? e.touches[0].clientY : null;
+    touchMovedAtTop = isAtPageTop();
   }, { passive: true });
+
   window.addEventListener("touchmove", (e) => {
-    if (touchStartY === null || !e.touches || !e.touches.length) return;
+    if (isSliding || Date.now() < scrollRedirectCooldown || touchStartY === null || !e.touches || !e.touches.length) return;
     const delta = touchStartY - e.touches[0].clientY; // positive = swipe up (scroll down)
-    if (currentTab === "today" && delta > 36 && isNearPageBottom()) {
-      touchStartY = null;
-      slideToTab("timetable", "down");
-    } else if (currentTab === "timetable" && delta < -36 && isAtPageTop()) {
-      touchStartY = null;
-      slideToTab("today", "up");
+    if (delta > 38 && isNearPageBottom() && (atBottomReady || maxScrollY() <= 24)) {
+      const next = getAdjacentTab("down");
+      if (next) {
+        if (e.cancelable) e.preventDefault();
+        touchStartY = null;
+        slideToTab(next, "down");
+      }
+    } else if (delta < -38 && touchMovedAtTop && isAtPageTop() && (atTopReady || maxScrollY() <= 24)) {
+      // Prevent mobile pull-to-refresh reload when sliding back to previous tab
+      if (e.cancelable) e.preventDefault();
+      const prev = getAdjacentTab("up");
+      if (prev) {
+        touchStartY = null;
+        slideToTab(prev, "up");
+      }
     }
-  }, { passive: true });
+  }, { passive: false });
+
+  const resetTouch = () => { touchStartY = null; touchMovedAtTop = false; };
+  window.addEventListener("touchend", resetTouch, { passive: true });
+  window.addEventListener("touchcancel", resetTouch, { passive: true });
 
   // Global navigation & theme listeners
   document.querySelectorAll("[data-tab]").forEach((btn) => {
