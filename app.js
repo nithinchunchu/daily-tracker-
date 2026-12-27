@@ -394,14 +394,6 @@
           </div>
         </div>
       </section>
-
-      <section class="card" id="scrollToRoutineGate" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:var(--accent-soft);border-color:var(--accent);">
-        <div>
-          <div style="font-weight:700;font-size:0.95rem;">↓ Scroll past bottom to continue across all tabs</div>
-          <div class="view-subtitle" style="margin:2px 0 0;">Today → Timetable (${ttDone}/${ttSlots.length}) → 30-Day Plan → Tools → Kitchen → Sync</div>
-        </div>
-        <button type="button" class="btn btn-primary btn-sm" data-goto-tab="timetable">Next: Routine →</button>
-      </section>
     `;
   }
 
@@ -908,15 +900,8 @@
     `;
   }
 
-  const TAB_ORDER = ["today", "timetable", "plan", "tools", "kitchen", "sync"];
-  const TAB_LABELS = {
-    today: "Today",
-    timetable: "Timetable",
-    plan: "30-Day Plan",
-    tools: "Tools & Links",
-    kitchen: "Kitchen",
-    sync: "Tips & Sync",
-  };
+  // Scroll-triggered tab switching is scoped strictly to Today ⇅ Timetable / Routine
+  const TAB_ORDER = ["today", "timetable"];
   let atBottomReady = false;
   let atTopReady = true;
   let bottomArmTimer = null;
@@ -931,16 +916,7 @@
   }
 
   function renderEdgeBar() {
-    if (currentTab === "today") return ""; // Today already shows the scroll cue card
-    const prev = getAdjacentTab("up");
-    const next = getAdjacentTab("down");
-    return `
-      <div class="tab-edge-bar">
-        ${prev ? `<button type="button" class="btn btn-sm" data-slide-tab="${prev}" data-slide-dir="up">↑ ${esc(TAB_LABELS[prev])}</button>` : "<span></span>"}
-        <span>Scroll past edge to move between tabs</span>
-        ${next ? `<button type="button" class="btn btn-sm btn-primary" data-slide-tab="${next}" data-slide-dir="down">${esc(TAB_LABELS[next])} ↓</button>` : `<span class="badge badge-neutral">End</span>`}
-      </div>
-    `;
+    return "";
   }
 
   function maxScrollY() {
