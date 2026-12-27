@@ -1,0 +1,16 @@
+{
+  "name": "30-Day SOC & Daily Tracker",
+  "short_name": "Daily Tracker",
+  "description": "Track your 30-day cybersecurity study plan, daily timetable, tools & resources, vegetable shopping, cooking plan, and job applications.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f4f6f9",
+  "theme_color": "#1F4E78",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}
