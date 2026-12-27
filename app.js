@@ -33,6 +33,7 @@
   let toolFilter = "all";
   let toolSearch = "";
   let expandedNoteDays = {};
+  let routineSlideOpen = true;
   let toastTimer = null;
   let cloudAuthBusy = false;
   let cloudAuthMsg = "";
@@ -401,39 +402,60 @@
         </section>
       </div>
 
-      <section class="card">
+      <section class="card" id="todayRoutineCard">
         <div class="card-title-row">
           <div>
-            <h2 class="card-title">Daily Routine Check-in (Day ${dayObj.day})</h2>
-            ${(() => {
-              const next = reminders.getNextUpcoming();
-              if (!next) return "";
-              const hrs = Math.floor(next.diff / 60);
-              const mins = next.diff % 60;
-              const eta = hrs > 0 ? `${hrs}h ${mins}m` : `${mins}m`;
-              return `<div class="view-subtitle" style="margin:2px 0 0;">Next: ${esc(next.slot.activity)} in ${eta} ${state.reminders?.enabled ? "· 🔔 Reminders on" : ""}</div>`;
-            })()}
+            <h2 class="card-title">Today's Routine (Day ${dayObj.day}) · ${ttDone} / ${ttSlots.length}</h2>
+            <div class="view-subtitle" style="margin:2px 0 0;">
+              ${esc(DATA.timetableMeta.total)} · ${esc(DATA.timetableMeta.note)}${(() => {
+                const next = reminders.getNextUpcoming();
+                if (!next) return "";
+                const hrs = Math.floor(next.diff / 60);
+                const mins = next.diff % 60;
+                const eta = hrs > 0 ? `${hrs}h ${mins}m` : `${mins}m`;
+                return ` · Next: ${esc(next.slot.activity)} in ${eta}`;
+              })()}
+            </div>
           </div>
           <div class="btn-row">
+            <button type="button" class="btn btn-sm" id="toggleRoutineSlideBtn" aria-expanded="${routineSlideOpen ? "true" : "false"}">${routineSlideOpen ? "▲ Hide timetable" : "▼ Open full timetable (14)"}</button>
             <button type="button" class="btn btn-sm" data-goto-tab="sync">🔔 Reminders</button>
-            <button type="button" class="btn btn-sm" data-goto-tab="timetable">Open full timetable</button>
+            <button type="button" id="resetTimetableBtn" class="btn btn-sm">Reset</button>
           </div>
         </div>
-        <div class="check-list">
-          ${ttSlots.slice(0, 6).map((s) => {
-            const checked = !!ttMap[String(s.id)];
-            const isNow = s.id === nowSlotId;
-            return `
-              <label class="check-row ${checked ? "checked" : ""} ${isNow ? "now-active" : ""}">
-                <input type="checkbox" data-tt-id="${esc(s.id)}" ${checked ? "checked" : ""} />
-                <div class="check-body">
-                  <div class="check-title">${esc(s.activity)} ${isNow ? '<span class="badge badge-opt" style="margin-left:6px;">NOW</span>' : ""}</div>
-                  <div class="check-sub">${esc(s.time)}</div>
-                </div>
-                <div class="check-right">${esc(s.duration)}</div>
-              </label>
-            `;
-          }).join("")}
+        <div class="progress-track" style="margin-bottom:12px;"><div class="progress-fill accent" style="width:${ttSlots.length ? Math.round((ttDone / ttSlots.length) * 100) : 0}%"></div></div>
+        <div class="routine-slide ${routineSlideOpen ? "open" : ""}" id="routineSlidePanel">
+          <div class="routine-slide-inner">
+            <div class="routine-scroll-area">
+              <div class="check-list">
+                ${ttSlots.map((s) => {
+                  const checked = !!ttMap[String(s.id)];
+                  const isNow = s.id === nowSlotId;
+                  const isCustom = String(s.id).startsWith("c_");
+                  return `
+                    <div class="check-row ${checked ? "checked" : ""} ${isNow ? "now-active" : ""}">
+                      <input type="checkbox" data-tt-id="${esc(s.id)}" ${checked ? "checked" : ""} aria-label="Toggle ${esc(s.activity)}" />
+                      <div class="check-body" data-tt-toggle="${esc(s.id)}">
+                        <div class="check-title">${esc(s.activity)} ${isNow ? '<span class="badge badge-opt" style="margin-left:6px;">NOW</span>' : ""}</div>
+                        <div class="check-sub">${esc(s.time)}</div>
+                      </div>
+                      <div class="check-right" style="display:flex;align-items:center;gap:6px;">
+                        <span>${esc(s.duration)}</span>
+                        <button type="button" class="btn btn-sm" data-mute-slot="${esc(s.id)}" title="${state.reminders?.mutedSlots?.[String(s.id)] ? "Unmute reminder" : "Mute reminder"}" style="padding:2px 7px;min-height:26px;">${state.reminders?.mutedSlots?.[String(s.id)] ? "🔕" : "🔔"}</button>
+                        ${isCustom ? `<button type="button" class="btn btn-sm btn-danger" data-del-habit="${esc(s.id)}" title="Remove">×</button>` : ""}
+                      </div>
+                    </div>
+                  `;
+                }).join("")}
+              </div>
+              <form id="addHabitForm" class="add-form" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border);">
+                <input type="text" id="habitTime" placeholder="Time (e.g. 7:30–8:00 AM)" required style="max-width:190px;" />
+                <input type="text" id="habitActivity" placeholder="Add custom daily activity..." required />
+                <input type="text" id="habitDuration" placeholder="Duration (e.g. 15 min)" style="max-width:140px;" />
+                <button type="submit" class="btn btn-primary btn-sm">Add</button>
+              </form>
+            </div>
+          </div>
         </div>
       </section>
     `;
@@ -921,6 +943,7 @@
     else if (currentTab === "tools") main.innerHTML = renderToolsView();
     else if (currentTab === "kitchen") main.innerHTML = renderKitchenView();
     else if (currentTab === "sync") main.innerHTML = renderSyncView();
+    else main.innerHTML = renderTodayView();
     bindViewEvents();
     updateBadges();
   }
@@ -1006,6 +1029,15 @@
     bindDaySwitcher();
 
     // Today view
+    const toggleRoutineSlide = document.getElementById("toggleRoutineSlideBtn");
+    if (toggleRoutineSlide) toggleRoutineSlide.addEventListener("click", () => {
+      routineSlideOpen = !routineSlideOpen;
+      const panel = document.getElementById("routineSlidePanel");
+      if (panel) panel.classList.toggle("open", routineSlideOpen);
+      toggleRoutineSlide.setAttribute("aria-expanded", routineSlideOpen ? "true" : "false");
+      toggleRoutineSlide.textContent = routineSlideOpen ? "▲ Hide timetable" : "▼ Open full timetable (14)";
+    });
+
     const toggleTodayDone = document.getElementById("toggleTodayDoneBtn");
     if (toggleTodayDone) toggleTodayDone.addEventListener("click", () => {
       const k = String(state.activeDay);

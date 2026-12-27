@@ -1047,6 +1047,36 @@ textarea.notes-input {
   background: var(--surface-alt);
 }
 
+/* Smooth sliding drawer for full timetable inside Today */
+.routine-slide {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+  opacity: 0;
+}
+
+.routine-slide.open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.routine-slide-inner {
+  overflow: hidden;
+}
+
+.routine-scroll-area {
+  max-height: 520px;
+  overflow-y: auto;
+  scroll-behavior: smooth;
+  padding-right: 4px;
+}
+
+@media (max-width: 768px) {
+  .routine-scroll-area {
+    max-height: 440px;
+  }
+}
+
 .toast {
   position: fixed;
   bottom: 24px;
@@ -1110,7 +1140,37 @@ textarea.notes-input {
   .plan-details {
     grid-template-columns: 1fr;
   }
-  .toast {
+  /* Smooth sliding drawer for full timetable inside Today */
+.routine-slide {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+  opacity: 0;
+}
+
+.routine-slide.open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.routine-slide-inner {
+  overflow: hidden;
+}
+
+.routine-scroll-area {
+  max-height: 520px;
+  overflow-y: auto;
+  scroll-behavior: smooth;
+  padding-right: 4px;
+}
+
+@media (max-width: 768px) {
+  .routine-scroll-area {
+    max-height: 440px;
+  }
+}
+
+.toast {
     bottom: calc(var(--bottom-nav-h) + 14px);
   }
 }
