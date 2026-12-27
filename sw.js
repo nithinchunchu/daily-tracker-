@@ -1,4 +1,4 @@
-const CACHE_NAME = "soc-daily-tracker-v6";
+const CACHE_NAME = "soc-daily-tracker-v8";
 const ASSETS = [
   "./",
   "./index.html",

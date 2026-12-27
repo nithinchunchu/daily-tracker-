@@ -17,7 +17,7 @@
     boughtItems: {},       // { "1": true }
     customShopping: [],    // [{ id, trip, item, qty, useOn, bought }]
     reminders: {
-      enabled: false,
+      enabled: true,
       leadMinutes: 5,
       sound: true,
       mutedSlots: {}
@@ -307,13 +307,18 @@
     const ttMap = state.timetableChecks[String(dayObj.day)] || {};
 
     return `
-      <div class="view-header">
+      <section class="today-hero">
         <div>
-          <h1>Day ${dayObj.day}: ${esc(dayObj.tool)}</h1>
-          <p class="view-subtitle">Daily command centre${state.startDate ? ` · Start date: ${esc(state.startDate)}` : " · Set a start date in Sync to auto-pick today"}</p>
+          <div class="today-hero-meta">
+            <span>Day ${dayObj.day} of 30</span>
+            ${toolObj ? `<span class="hero-pill">${esc(toolObj.pricingTier)}</span>` : ""}
+            ${isDone ? '<span class="hero-pill">✓ Completed</span>' : ""}
+          </div>
+          <h1>${esc(dayObj.tool)}</h1>
+          <p class="today-hero-sub">${state.startDate ? `Start date: ${esc(state.startDate)} · ` : ""}${doneTotal}/30 days done · ${ttDone}/${ttSlots.length} routine blocks today</p>
         </div>
         ${renderDaySwitcher()}
-      </div>
+      </section>
 
       <section class="kpi-grid">
         <div class="kpi-card">
@@ -367,7 +372,7 @@
           <textarea id="todayNotesInput" class="notes-input" placeholder="Commands learned, errors fixed, interview points...">${esc(state.dayNotes[String(dayObj.day)] || "")}</textarea>
         </section>
 
-        <section class="card">
+        <section class="card meals-accent">
           <div class="card-title-row">
             <h2 class="card-title">Cooking Plan (Cycle Day ${cookDayNum})</h2>
             <button type="button" class="btn btn-sm" data-goto-kitchen="cooking">Full week</button>
@@ -807,6 +812,7 @@
             <button type="button" id="toggleRemindersBtn" class="btn ${rSet.enabled ? "btn-done" : "btn-primary"}">
               ${rSet.enabled ? "✓ Reminders On (Tap to Pause)" : "Enable Reminders"}
             </button>
+            ${rSet.enabled && perm === "default" ? '<button type="button" id="allowNotifyBtn" class="btn btn-sm btn-primary">Allow Popups</button>' : ""}
             <button type="button" id="testReminderBtn" class="btn btn-sm">Test Alert</button>
             <button type="button" id="exportIcsBtn" class="btn btn-sm">📆 Download Calendar Alarms (.ics)</button>
           </div>
@@ -1234,6 +1240,12 @@
         render();
         showToast("Reminders paused");
       }
+    });
+    const allowNotifyBtn = document.getElementById("allowNotifyBtn");
+    if (allowNotifyBtn) allowNotifyBtn.addEventListener("click", async () => {
+      const perm = await reminders.requestPermission();
+      render();
+      showToast(perm === "granted" ? "Browser popup alerts allowed!" : "Allow notifications in browser site settings if blocked");
     });
     const testRemBtn = document.getElementById("testReminderBtn");
     if (testRemBtn) testRemBtn.addEventListener("click", () => reminders.sendTest());

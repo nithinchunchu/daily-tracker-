@@ -60,20 +60,48 @@
       if (!AudioCtx) return;
       const ctx = new AudioCtx();
       const now = ctx.currentTime;
-      [523.25, 659.25].forEach((freq, i) => {
+      // Soft, attractive melodic chime (~3.5s) — gentle rising arpeggio with warm fade
+      const notes = [
+        { freq: 523.25, t: 0.00, dur: 0.95, vol: 0.09 }, // C5
+        { freq: 659.25, t: 0.42, dur: 0.95, vol: 0.085 }, // E5
+        { freq: 783.99, t: 0.84, dur: 1.05, vol: 0.085 }, // G5
+        { freq: 987.77, t: 1.28, dur: 1.05, vol: 0.075 }, // B5
+        { freq: 1046.50, t: 1.72, dur: 1.55, vol: 0.08 }, // C6
+        { freq: 783.99, t: 2.30, dur: 1.15, vol: 0.055 }, // soft G5 tail
+      ];
+      notes.forEach(({ freq, t, dur, vol }) => {
         const osc = ctx.createOscillator();
+        const over = ctx.createOscillator();
         const gain = ctx.createGain();
+        const filter = ctx.createBiquadFilter();
+        filter.type = "lowpass";
+        filter.frequency.value = 1800;
+
         osc.type = "sine";
         osc.frequency.value = freq;
-        gain.gain.setValueAtTime(0.001, now + i * 0.16);
-        gain.gain.exponentialRampToValueAtTime(0.14, now + i * 0.16 + 0.03);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.16 + 0.35);
-        osc.connect(gain);
+        over.type = "triangle";
+        over.frequency.value = freq * 2;
+
+        const overGain = ctx.createGain();
+        overGain.gain.value = 0.14;
+
+        gain.gain.setValueAtTime(0.0001, now + t);
+        gain.gain.exponentialRampToValueAtTime(vol, now + t + 0.06);
+        gain.gain.exponentialRampToValueAtTime(vol * 0.45, now + t + dur * 0.45);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + t + dur);
+
+        osc.connect(filter);
+        over.connect(overGain);
+        overGain.connect(filter);
+        filter.connect(gain);
         gain.connect(ctx.destination);
-        osc.start(now + i * 0.16);
-        osc.stop(now + i * 0.16 + 0.4);
+
+        osc.start(now + t);
+        over.start(now + t);
+        osc.stop(now + t + dur + 0.05);
+        over.stop(now + t + dur + 0.05);
       });
-      setTimeout(() => ctx.close().catch(() => {}), 900);
+      setTimeout(() => ctx.close().catch(() => {}), 3900);
     } catch {}
   }
 
