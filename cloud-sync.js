@@ -104,6 +104,7 @@ end $$;`;
     let heartbeatTimer = null;
     let reconnectTimer = null;
     let pushTimer = null;
+    let autoPollTimer = null;
     let refSeq = 1;
     let reconnectAttempts = 0;
     let manualClose = false;
@@ -507,13 +508,20 @@ end $$;`;
       window.addEventListener("offline", () => {
         if (session?.user) emitStatus("offline", pendingPush ? "Offline — queued" : "Offline");
       });
+      const autoSyncCheck = () => {
+        if (!session?.user || !navigator.onLine) return;
+        if (pendingPush) pushNow(false);
+        else pullNow(false);
+        if (!ws || ws.readyState !== WebSocket.OPEN) connectRealtime();
+      };
       document.addEventListener("visibilitychange", () => {
-        if (document.visibilityState === "visible" && session?.user && navigator.onLine) {
-          if (pendingPush) pushNow(false);
-          else pullNow(false);
-          if (!ws || ws.readyState !== WebSocket.OPEN) connectRealtime();
-        }
+        if (document.visibilityState === "visible") autoSyncCheck();
       });
+      window.addEventListener("focus", autoSyncCheck);
+      clearInterval(autoPollTimer);
+      autoPollTimer = setInterval(() => {
+        if (document.visibilityState === "visible") autoSyncCheck();
+      }, 20000);
 
       if (session?.user && cfg.url && cfg.anonKey) {
         if (pendingPush) await pushNow(true);

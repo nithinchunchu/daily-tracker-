@@ -838,11 +838,12 @@
 
           ${ci.signedIn ? `
             <div class="focus-item" style="margin-top:4px;">
-              <div class="focus-item-label">Signed in account</div>
+              <div class="focus-item-label">Signed in account · Auto-sync is active</div>
               <div class="focus-item-value">${esc(ci.email)} · Last cloud sync: ${esc(lastCloudStr)}</div>
+              <p class="view-subtitle" style="margin:6px 0 0;">Every tap pushes automatically in real time and pulls automatically on both devices (with a 20-second background check). The buttons below are optional backup controls.</p>
               <div class="btn-row" style="margin-top:10px;">
-                <button type="button" id="cloudPullBtn" class="btn btn-sm btn-primary">↓ Pull Latest</button>
-                <button type="button" id="cloudPushBtn" class="btn btn-sm">↑ Push This Device</button>
+                <button type="button" id="cloudPullBtn" class="btn btn-sm">↓ Force Pull</button>
+                <button type="button" id="cloudPushBtn" class="btn btn-sm">↑ Force Push</button>
                 <button type="button" id="cloudSignOutBtn" class="btn btn-sm btn-danger">Sign Out</button>
               </div>
             </div>
