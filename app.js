@@ -280,7 +280,8 @@
       btn.classList.toggle("active", btn.dataset.tab === tab);
     });
     render();
-    window.scrollTo({ top: 0, behavior: "auto" });
+    window.scrollTo(0, 0);
+    requestAnimationFrame(() => window.scrollTo(0, 0));
   }
 
   function renderDaySwitcher() {
@@ -374,6 +375,20 @@
         </div>
         <label class="notes-label" for="todayNotesInput">Notes for Day ${dayObj.day}</label>
         <textarea id="todayNotesInput" class="notes-input" placeholder="Commands learned, errors fixed, interview points...">${esc(state.dayNotes[String(dayObj.day)] || "")}</textarea>
+      </section>
+
+      <section class="card" id="todayJobCard" style="padding:14px 16px;">
+        <div class="counter-box" style="margin-top:0;">
+          <div>
+            <div style="font-weight:700;font-size:0.9rem;">Job Applications Today</div>
+            <div style="font-size:0.75rem;color:var(--text-muted);">Goal: 2–3 a day (6:45–7:30 PM)</div>
+          </div>
+          <div class="counter-controls">
+            <button type="button" id="jobMinusBtn" aria-label="Decrease job applications">−</button>
+            <span class="counter-val" id="jobAppCount">${apps}</span>
+            <button type="button" id="jobPlusBtn" aria-label="Increase job applications">+</button>
+          </div>
+        </div>
       </section>
 
       <section class="card" id="scrollToRoutineGate" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:var(--accent-soft);border-color:var(--accent);">
@@ -476,7 +491,6 @@
     return `
       <div class="view-header">
         <div>
-          <button type="button" class="btn btn-sm" data-goto-tab="today" style="margin-bottom:8px;">↑ Back to Today's Focus</button>
           <h1>Daily Timetable &amp; Routine</h1>
           <p class="view-subtitle">${esc(DATA.timetableMeta.total)} · ${esc(DATA.timetableMeta.note)}</p>
         </div>
@@ -529,7 +543,6 @@
       ${(() => {
         const cookDayNum = getActiveCookingDay(dayNum);
         const meal = DATA.cooking.find((c) => c.day === cookDayNum);
-        const apps = Number(state.jobApps[String(dayNum)] || 0);
         if (!meal) return "";
         return `
           <section class="card meals-accent" id="routineCookingCard">
@@ -549,17 +562,6 @@
               <div class="focus-item">
                 <div class="focus-item-label">Dinner (cook fresh)</div>
                 <div class="focus-item-value">${esc(meal.dinner)}</div>
-              </div>
-            </div>
-            <div class="counter-box">
-              <div>
-                <div style="font-weight:700;font-size:0.88rem;">Job Applications Today</div>
-                <div style="font-size:0.75rem;color:var(--text-muted);">Goal: 2–3 a day (6:45–7:30 PM)</div>
-              </div>
-              <div class="counter-controls">
-                <button type="button" id="jobMinusBtn" aria-label="Decrease job applications">−</button>
-                <span class="counter-val" id="jobAppCount">${apps}</span>
-                <button type="button" id="jobPlusBtn" aria-label="Increase job applications">+</button>
               </div>
             </div>
           </section>
@@ -1380,37 +1382,56 @@
     });
   }
 
-  // Scroll past Today's Study Focus -> automatically shift to Timetable / Routine tab
+  // Two-way seamless scroll slide:
+  // - Today (scroll down at bottom) -> Timetable / Routine tab
+  // - Timetable / Routine (scroll up at top) -> Today tab
   function isNearPageBottom() {
     return (window.scrollY + window.innerHeight) >= (document.documentElement.scrollHeight - 24);
   }
-  function triggerRoutineFromToday() {
-    if (currentTab !== "today" || Date.now() < scrollRedirectCooldown) return;
-    setTab("timetable");
-    showToast("Opened Routine & Cooking Plan");
+  function isAtPageTop() {
+    return window.scrollY <= 8;
+  }
+  function slideToTab(targetTab, dir) {
+    if (Date.now() < scrollRedirectCooldown || currentTab === targetTab) return;
+    setTab(targetTab);
+    const main = document.getElementById("mainContent");
+    if (main) {
+      const cls = dir === "down" ? "tab-slide-up" : "tab-slide-down";
+      main.classList.remove("tab-slide-up", "tab-slide-down");
+      void main.offsetWidth;
+      main.classList.add(cls);
+      setTimeout(() => main.classList.remove(cls), 340);
+    }
   }
   window.addEventListener("scroll", () => {
     const y = window.scrollY;
     const scrollingDown = y > lastScrollY + 4;
     lastScrollY = y;
     if (currentTab === "today" && scrollingDown && y > 40 && isNearPageBottom()) {
-      triggerRoutineFromToday();
+      slideToTab("timetable", "down");
     }
   }, { passive: true });
   window.addEventListener("wheel", (e) => {
     if (currentTab === "today" && e.deltaY > 18 && isNearPageBottom()) {
-      triggerRoutineFromToday();
+      e.preventDefault();
+      slideToTab("timetable", "down");
+    } else if (currentTab === "timetable" && e.deltaY < -18 && isAtPageTop()) {
+      e.preventDefault();
+      slideToTab("today", "up");
     }
-  }, { passive: true });
+  }, { passive: false });
   window.addEventListener("touchstart", (e) => {
     touchStartY = e.touches && e.touches.length ? e.touches[0].clientY : null;
   }, { passive: true });
   window.addEventListener("touchmove", (e) => {
-    if (currentTab !== "today" || touchStartY === null || !e.touches || !e.touches.length) return;
-    const delta = touchStartY - e.touches[0].clientY;
-    if (delta > 36 && isNearPageBottom()) {
+    if (touchStartY === null || !e.touches || !e.touches.length) return;
+    const delta = touchStartY - e.touches[0].clientY; // positive = swipe up (scroll down)
+    if (currentTab === "today" && delta > 36 && isNearPageBottom()) {
       touchStartY = null;
-      triggerRoutineFromToday();
+      slideToTab("timetable", "down");
+    } else if (currentTab === "timetable" && delta < -36 && isAtPageTop()) {
+      touchStartY = null;
+      slideToTab("today", "up");
     }
   }, { passive: true });
 
