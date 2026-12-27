@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "com.onrender.daily_tracker_o5a2.twa",
+        "sha256_cert_fingerprints": ["B9:73:34:6F:31:E6:15:62:10:2C:23:BF:D3:C5:1E:83:65:BA:C1:FC:55:95:60:DA:FA:38:56:FA:3C:9D:73:93"]
+      }
+    }]
