@@ -34,6 +34,9 @@
   let toolSearch = "";
   let expandedNoteDays = {};
   let routineSlideOpen = true;
+  let scrollRedirectCooldown = 0;
+  let lastScrollY = 0;
+  let touchStartY = null;
   let toastTimer = null;
   let cloudAuthBusy = false;
   let cloudAuthMsg = "";
@@ -271,6 +274,8 @@
 
   function setTab(tab) {
     currentTab = tab;
+    scrollRedirectCooldown = Date.now() + 700;
+    lastScrollY = 0;
     document.querySelectorAll("[data-tab]").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.tab === tab);
     });
@@ -345,123 +350,38 @@
         </div>
       </section>
 
-      <div class="grid-2">
-        <section class="card">
-          <div class="card-title-row">
-            <h2 class="card-title">Today's Study Focus</h2>
-            <button type="button" id="toggleTodayDoneBtn" class="btn ${isDone ? "btn-done" : "btn-primary"}">
-              ${isDone ? "✓ Day Done" : "Mark Day Done"}
-            </button>
-          </div>
-          <div class="focus-rows">
-            <div class="focus-item">
-              <div class="focus-item-label">Hands-on lab</div>
-              <div class="focus-item-value">${esc(dayObj.lab)}</div>
-            </div>
-            <div class="focus-item">
-              <div class="focus-item-label">Python / SQL / Git / Speaking</div>
-              <div class="focus-item-value">${esc(dayObj.task)}</div>
-            </div>
-          </div>
-          <div class="btn-row">
-            <a class="btn btn-sm" href="${esc(dayObj.toolSource)}" target="_blank" rel="noopener noreferrer">📖 Tool Docs</a>
-            <a class="btn btn-sm" href="${esc(dayObj.youtubeUrl)}" target="_blank" rel="noopener noreferrer">▶️ ${esc(dayObj.youtubeLabel)}</a>
-            ${dayObj.taskResourceUrl ? `<a class="btn btn-sm" href="${esc(dayObj.taskResourceUrl)}" target="_blank" rel="noopener noreferrer">💻 Task Resource</a>` : ""}
-          </div>
-          <label class="notes-label" for="todayNotesInput">Notes for Day ${dayObj.day}</label>
-          <textarea id="todayNotesInput" class="notes-input" placeholder="Commands learned, errors fixed, interview points...">${esc(state.dayNotes[String(dayObj.day)] || "")}</textarea>
-        </section>
-
-        <section class="card meals-accent">
-          <div class="card-title-row">
-            <h2 class="card-title">Cooking Plan (Cycle Day ${cookDayNum})</h2>
-            <button type="button" class="btn btn-sm" data-goto-kitchen="cooking">Full week</button>
-          </div>
-          ${meal ? `
-            <div class="focus-rows">
-              <div class="focus-item">
-                <div class="focus-item-label">Breakfast (cook &amp; eat)</div>
-                <div class="focus-item-value">${esc(meal.breakfast)}</div>
-              </div>
-              <div class="focus-item">
-                <div class="focus-item-label">Lunch curry / dal (boil again first)</div>
-                <div class="focus-item-value">${esc(meal.lunch)}</div>
-              </div>
-              <div class="focus-item">
-                <div class="focus-item-label">Dinner (cook fresh)</div>
-                <div class="focus-item-value">${esc(meal.dinner)}</div>
-              </div>
-            </div>
-          ` : ""}
-          <div class="counter-box">
-            <div>
-              <div style="font-weight:700;font-size:0.88rem;">Job Applications Today</div>
-              <div style="font-size:0.75rem;color:var(--text-muted);">Goal: 2–3 a day (6:45–7:30 PM)</div>
-            </div>
-            <div class="counter-controls">
-              <button type="button" id="jobMinusBtn" aria-label="Decrease job applications">−</button>
-              <span class="counter-val" id="jobAppCount">${apps}</span>
-              <button type="button" id="jobPlusBtn" aria-label="Increase job applications">+</button>
-            </div>
-          </div>
-        </section>
-      </div>
-
-      <section class="card" id="todayRoutineCard">
+      <section class="card" id="todayFocusCard" style="scroll-margin-top:16px;">
         <div class="card-title-row">
-          <div>
-            <h2 class="card-title">Today's Routine (Day ${dayObj.day}) · ${ttDone} / ${ttSlots.length}</h2>
-            <div class="view-subtitle" style="margin:2px 0 0;">
-              ${esc(DATA.timetableMeta.total)} · ${esc(DATA.timetableMeta.note)}${(() => {
-                const next = reminders.getNextUpcoming();
-                if (!next) return "";
-                const hrs = Math.floor(next.diff / 60);
-                const mins = next.diff % 60;
-                const eta = hrs > 0 ? `${hrs}h ${mins}m` : `${mins}m`;
-                return ` · Next: ${esc(next.slot.activity)} in ${eta}`;
-              })()}
-            </div>
+          <h2 class="card-title">Today's Study Focus</h2>
+          <button type="button" id="toggleTodayDoneBtn" class="btn ${isDone ? "btn-done" : "btn-primary"}">
+            ${isDone ? "✓ Day Done" : "Mark Day Done"}
+          </button>
+        </div>
+        <div class="focus-rows">
+          <div class="focus-item">
+            <div class="focus-item-label">Hands-on lab</div>
+            <div class="focus-item-value">${esc(dayObj.lab)}</div>
           </div>
-          <div class="btn-row">
-            <button type="button" class="btn btn-sm" id="toggleRoutineSlideBtn" aria-expanded="${routineSlideOpen ? "true" : "false"}">${routineSlideOpen ? "▲ Hide timetable" : "▼ Open full timetable (14)"}</button>
-            <button type="button" class="btn btn-sm" data-goto-tab="sync">🔔 Reminders</button>
-            <button type="button" id="resetTimetableBtn" class="btn btn-sm">Reset</button>
+          <div class="focus-item">
+            <div class="focus-item-label">Python / SQL / Git / Speaking</div>
+            <div class="focus-item-value">${esc(dayObj.task)}</div>
           </div>
         </div>
-        <div class="progress-track" style="margin-bottom:12px;"><div class="progress-fill accent" style="width:${ttSlots.length ? Math.round((ttDone / ttSlots.length) * 100) : 0}%"></div></div>
-        <div class="routine-slide ${routineSlideOpen ? "open" : ""}" id="routineSlidePanel">
-          <div class="routine-slide-inner">
-            <div class="routine-scroll-area">
-              <div class="check-list">
-                ${ttSlots.map((s) => {
-                  const checked = !!ttMap[String(s.id)];
-                  const isNow = s.id === nowSlotId;
-                  const isCustom = String(s.id).startsWith("c_");
-                  return `
-                    <div class="check-row ${checked ? "checked" : ""} ${isNow ? "now-active" : ""}">
-                      <input type="checkbox" data-tt-id="${esc(s.id)}" ${checked ? "checked" : ""} aria-label="Toggle ${esc(s.activity)}" />
-                      <div class="check-body" data-tt-toggle="${esc(s.id)}">
-                        <div class="check-title">${esc(s.activity)} ${isNow ? '<span class="badge badge-opt" style="margin-left:6px;">NOW</span>' : ""}</div>
-                        <div class="check-sub">${esc(s.time)}</div>
-                      </div>
-                      <div class="check-right" style="display:flex;align-items:center;gap:6px;">
-                        <span>${esc(s.duration)}</span>
-                        <button type="button" class="btn btn-sm" data-mute-slot="${esc(s.id)}" title="${state.reminders?.mutedSlots?.[String(s.id)] ? "Unmute reminder" : "Mute reminder"}" style="padding:2px 7px;min-height:26px;">${state.reminders?.mutedSlots?.[String(s.id)] ? "🔕" : "🔔"}</button>
-                        ${isCustom ? `<button type="button" class="btn btn-sm btn-danger" data-del-habit="${esc(s.id)}" title="Remove">×</button>` : ""}
-                      </div>
-                    </div>
-                  `;
-                }).join("")}
-              </div>
-              <form id="addHabitForm" class="add-form" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border);">
-                <input type="text" id="habitTime" placeholder="Time (e.g. 7:30–8:00 AM)" required style="max-width:190px;" />
-                <input type="text" id="habitActivity" placeholder="Add custom daily activity..." required />
-                <input type="text" id="habitDuration" placeholder="Duration (e.g. 15 min)" style="max-width:140px;" />
-                <button type="submit" class="btn btn-primary btn-sm">Add</button>
-              </form>
-            </div>
-          </div>
+        <div class="btn-row">
+          <a class="btn btn-sm" href="${esc(dayObj.toolSource)}" target="_blank" rel="noopener noreferrer">📖 Tool Docs</a>
+          <a class="btn btn-sm" href="${esc(dayObj.youtubeUrl)}" target="_blank" rel="noopener noreferrer">▶️ ${esc(dayObj.youtubeLabel)}</a>
+          ${dayObj.taskResourceUrl ? `<a class="btn btn-sm" href="${esc(dayObj.taskResourceUrl)}" target="_blank" rel="noopener noreferrer">💻 Task Resource</a>` : ""}
         </div>
+        <label class="notes-label" for="todayNotesInput">Notes for Day ${dayObj.day}</label>
+        <textarea id="todayNotesInput" class="notes-input" placeholder="Commands learned, errors fixed, interview points...">${esc(state.dayNotes[String(dayObj.day)] || "")}</textarea>
+      </section>
+
+      <section class="card" id="scrollToRoutineGate" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:var(--accent-soft);border-color:var(--accent);">
+        <div>
+          <div style="font-weight:700;font-size:0.95rem;">↓ Scroll down to open Today's Routine (${ttDone}/${ttSlots.length}) &amp; Cooking Plan</div>
+          <div class="view-subtitle" style="margin:2px 0 0;">Automatically shifts to the Timetable tab when you scroll past Study Focus.</div>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" data-goto-tab="timetable">Open Routine →</button>
       </section>
     `;
   }
@@ -556,7 +476,8 @@
     return `
       <div class="view-header">
         <div>
-          <h1>Daily Timetable</h1>
+          <button type="button" class="btn btn-sm" data-goto-tab="today" style="margin-bottom:8px;">↑ Back to Today's Focus</button>
+          <h1>Daily Timetable &amp; Routine</h1>
           <p class="view-subtitle">${esc(DATA.timetableMeta.total)} · ${esc(DATA.timetableMeta.note)}</p>
         </div>
         ${renderDaySwitcher()}
@@ -604,6 +525,46 @@
           <button type="submit" class="btn btn-primary">Add</button>
         </form>
       </section>
+
+      ${(() => {
+        const cookDayNum = getActiveCookingDay(dayNum);
+        const meal = DATA.cooking.find((c) => c.day === cookDayNum);
+        const apps = Number(state.jobApps[String(dayNum)] || 0);
+        if (!meal) return "";
+        return `
+          <section class="card meals-accent" id="routineCookingCard">
+            <div class="card-title-row">
+              <h2 class="card-title">Today's Cooking Plan (Cycle Day ${cookDayNum})</h2>
+              <button type="button" class="btn btn-sm" data-goto-kitchen="cooking">Full week</button>
+            </div>
+            <div class="focus-rows">
+              <div class="focus-item">
+                <div class="focus-item-label">Breakfast (cook &amp; eat)</div>
+                <div class="focus-item-value">${esc(meal.breakfast)}</div>
+              </div>
+              <div class="focus-item">
+                <div class="focus-item-label">Lunch curry / dal (boil again first)</div>
+                <div class="focus-item-value">${esc(meal.lunch)}</div>
+              </div>
+              <div class="focus-item">
+                <div class="focus-item-label">Dinner (cook fresh)</div>
+                <div class="focus-item-value">${esc(meal.dinner)}</div>
+              </div>
+            </div>
+            <div class="counter-box">
+              <div>
+                <div style="font-weight:700;font-size:0.88rem;">Job Applications Today</div>
+                <div style="font-size:0.75rem;color:var(--text-muted);">Goal: 2–3 a day (6:45–7:30 PM)</div>
+              </div>
+              <div class="counter-controls">
+                <button type="button" id="jobMinusBtn" aria-label="Decrease job applications">−</button>
+                <span class="counter-val" id="jobAppCount">${apps}</span>
+                <button type="button" id="jobPlusBtn" aria-label="Increase job applications">+</button>
+              </div>
+            </div>
+          </section>
+        `;
+      })()}
     `;
   }
 
@@ -1074,6 +1035,13 @@
       document.getElementById("jobAppCount").textContent = state.jobApps[k];
     });
 
+    document.querySelectorAll("[data-scroll-target]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const el = document.getElementById(btn.dataset.scrollTarget);
+        if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    });
+
     document.querySelectorAll("[data-goto-tab]").forEach((el) => {
       el.addEventListener("click", () => setTab(el.dataset.gotoTab));
     });
@@ -1411,6 +1379,40 @@
       showToast("All progress reset");
     });
   }
+
+  // Scroll past Today's Study Focus -> automatically shift to Timetable / Routine tab
+  function isNearPageBottom() {
+    return (window.scrollY + window.innerHeight) >= (document.documentElement.scrollHeight - 24);
+  }
+  function triggerRoutineFromToday() {
+    if (currentTab !== "today" || Date.now() < scrollRedirectCooldown) return;
+    setTab("timetable");
+    showToast("Opened Routine & Cooking Plan");
+  }
+  window.addEventListener("scroll", () => {
+    const y = window.scrollY;
+    const scrollingDown = y > lastScrollY + 4;
+    lastScrollY = y;
+    if (currentTab === "today" && scrollingDown && y > 40 && isNearPageBottom()) {
+      triggerRoutineFromToday();
+    }
+  }, { passive: true });
+  window.addEventListener("wheel", (e) => {
+    if (currentTab === "today" && e.deltaY > 18 && isNearPageBottom()) {
+      triggerRoutineFromToday();
+    }
+  }, { passive: true });
+  window.addEventListener("touchstart", (e) => {
+    touchStartY = e.touches && e.touches.length ? e.touches[0].clientY : null;
+  }, { passive: true });
+  window.addEventListener("touchmove", (e) => {
+    if (currentTab !== "today" || touchStartY === null || !e.touches || !e.touches.length) return;
+    const delta = touchStartY - e.touches[0].clientY;
+    if (delta > 36 && isNearPageBottom()) {
+      touchStartY = null;
+      triggerRoutineFromToday();
+    }
+  }, { passive: true });
 
   // Global navigation & theme listeners
   document.querySelectorAll("[data-tab]").forEach((btn) => {
