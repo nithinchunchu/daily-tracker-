@@ -1197,6 +1197,20 @@ textarea.notes-input {
   }
 }
 
+/* Smooth slide animations for two-way scroll tab switch */
+@keyframes tabSlideFromBottom {
+  from { opacity: 0.4; transform: translateY(24px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes tabSlideFromTop {
+  from { opacity: 0.4; transform: translateY(-24px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.tab-slide-up { animation: tabSlideFromBottom 0.3s cubic-bezier(0.22, 1, 0.36, 1); }
+.tab-slide-down { animation: tabSlideFromTop 0.3s cubic-bezier(0.22, 1, 0.36, 1); }
+
 .toast {
   position: fixed;
   bottom: 24px;
@@ -1290,7 +1304,7 @@ textarea.notes-input {
   }
 }
 
-.toast {
+  .toast {
     bottom: calc(var(--bottom-nav-h) + 14px);
   }
 }
