@@ -1,9 +1,10 @@
-const CACHE_NAME = "soc-daily-tracker-v9.3";
+const CACHE_NAME = "soc-daily-tracker-v10";
 const ASSETS = [
   "./",
   "./index.html",
   "./styles.css",
   "./data.js",
+  "./xlsx-importer.js",
   "./cloud-sync.js",
   "./reminders.js",
   "./app.js",

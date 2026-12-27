@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#1F4E78" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <title>30 Day Plan</title>
+  <title>Daily Tracker</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="icon-192.png" />
@@ -16,7 +16,7 @@
   <header class="mobile-header">
     <div class="mobile-brand">
       <img src="icon.svg" alt="" />
-      <span>30 Day Plan</span>
+      <span>Daily Tracker</span>
       <span id="cloudDotMobile" class="status-dot" title="Local only"></span>
     </div>
     <button id="themeToggleMobile" class="icon-btn" type="button" aria-label="Toggle dark mode">🌙</button>
@@ -27,7 +27,7 @@
       <div class="brand">
         <img src="icon.svg" alt="" />
         <div>
-          <div class="brand-title">30 Day Plan</div>
+          <div class="brand-title">Daily Tracker</div>
           <div class="brand-sub">Study · Routine · Kitchen</div>
         </div>
       </div>
@@ -79,9 +79,11 @@
   </nav>
 
   <input type="file" id="importFileInput" accept=".json,application/json" class="hidden" />
+  <input type="file" id="excelFileInput" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" class="hidden" />
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script src="data.js"></script>
+  <script src="xlsx-importer.js"></script>
   <script src="cloud-sync.js"></script>
   <script src="reminders.js"></script>
   <script src="app.js"></script>

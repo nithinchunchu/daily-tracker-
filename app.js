@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const DATA = window.WORKBOOK_DATA;
+  const DEFAULT_DATA = window.WORKBOOK_DATA;
   const STORAGE_KEY = "soc_daily_tracker_state_v1";
 
   const DEFAULT_STATE = {
@@ -16,6 +16,8 @@
     jobApps: {},           // { "1": 2 }
     boughtItems: {},       // { "1": true }
     customShopping: [],    // [{ id, trip, item, qty, useOn, bought }]
+    customWorkbook: null,  // { fileName, uploadedAt, updatedSheets, data }
+    archivedPlans: [],     // [{ id, fileName, archivedAt, doneDays, dayNotes, jobApps, data }]
     reminders: {
       enabled: true,
       leadMinutes: 5,
@@ -26,6 +28,7 @@
   };
 
   let state = loadState();
+  let DATA = (state.customWorkbook && state.customWorkbook.data) ? state.customWorkbook.data : DEFAULT_DATA;
   let currentTab = "today";
   let kitchenSubTab = "shopping";
   let planFilter = "all";
@@ -33,6 +36,7 @@
   let toolFilter = "all";
   let toolSearch = "";
   let expandedNoteDays = {};
+  let viewingArchiveId = null;
   let routineSlideOpen = true;
   let scrollRedirectCooldown = 0;
   let isSliding = false;
@@ -43,14 +47,23 @@
   let cloudAuthMsg = "";
   let showSqlSetup = false;
 
+  function syncActiveData() {
+    DATA = (state.customWorkbook && state.customWorkbook.data) ? state.customWorkbook.data : DEFAULT_DATA;
+    const maxDay = Math.max(1, (DATA.plan && DATA.plan.length) || 1);
+    if (state.activeDay > maxDay) state.activeDay = maxDay;
+    if (state.activeDay < 1) state.activeDay = 1;
+  }
+
   const cloudSync = window.createCloudSync({
     getState: () => state,
     onRemoteState: (remoteState) => {
       state = {
         ...structuredClone(DEFAULT_STATE),
         ...remoteState,
+        archivedPlans: Array.isArray(remoteState.archivedPlans) ? remoteState.archivedPlans : [],
         reminders: { ...DEFAULT_STATE.reminders, ...(remoteState.reminders || {}) },
       };
+      syncActiveData();
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
       applyTheme(state.theme || "light");
       updateSavedLabel();
@@ -173,7 +186,7 @@
     const now = new Date();
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const diff = Math.floor((today - start) / 86400000) + 1;
-    return Math.min(30, Math.max(1, diff));
+    return Math.min(Math.max(1, DATA.plan.length), Math.max(1, diff));
   }
 
   function allTimetableSlots() {
@@ -242,7 +255,7 @@
     const bp = document.getElementById("badgePlan");
     const bt = document.getElementById("badgeTime");
     const bs = document.getElementById("badgeShop");
-    if (bp) bp.textContent = `${done}/30`;
+    if (bp) bp.textContent = `${done}/${DATA.plan.length}`;
     if (bt) bt.textContent = `${ttDone}/${ttTotal}`;
     if (bs) bs.textContent = `${shopDone}/${shopTotal}`;
   }
@@ -320,21 +333,21 @@
       <section class="today-hero">
         <div>
           <div class="today-hero-meta">
-            <span>Day ${dayObj.day} of 30</span>
+            <span>Day ${dayObj.day} of ${DATA.plan.length}</span>
             ${toolObj ? `<span class="hero-pill">${esc(toolObj.pricingTier)}</span>` : ""}
             ${isDone ? '<span class="hero-pill">✓ Completed</span>' : ""}
           </div>
           <h1>${esc(dayObj.tool)}</h1>
-          <p class="today-hero-sub">${state.startDate ? `Start date: ${esc(state.startDate)} · ` : ""}${doneTotal}/30 days done · ${ttDone}/${ttSlots.length} routine blocks today</p>
+          <p class="today-hero-sub">${state.startDate ? `Start date: ${esc(state.startDate)} · ` : ""}${doneTotal}/${DATA.plan.length} days done · ${ttDone}/${ttSlots.length} routine blocks today</p>
         </div>
         ${renderDaySwitcher()}
       </section>
 
       <section class="kpi-grid">
         <div class="kpi-card">
-          <div class="kpi-label">30-Day Progress</div>
-          <div class="kpi-value">${doneTotal} / 30</div>
-          <div class="progress-track"><div class="progress-fill" style="width:${Math.round((doneTotal / 30) * 100)}%"></div></div>
+          <div class="kpi-label">Plan Progress</div>
+          <div class="kpi-value">${doneTotal} / ${DATA.plan.length}</div>
+          <div class="progress-track"><div class="progress-fill" style="width:${DATA.plan.length ? Math.round((doneTotal / DATA.plan.length) * 100) : 0}%"></div></div>
         </div>
         <div class="kpi-card">
           <div class="kpi-label">Today's Routine</div>
@@ -414,20 +427,20 @@
     return `
       <div class="view-header">
         <div>
-          <h1>30-Day Plan</h1>
-          <p class="view-subtitle">${doneTotal} of 30 days completed (${Math.round((doneTotal / 30) * 100)}%)</p>
+          <h1>${DATA.plan.length}-Day Plan</h1>
+          <p class="view-subtitle">${doneTotal} of ${DATA.plan.length} days completed (${DATA.plan.length ? Math.round((doneTotal / DATA.plan.length) * 100) : 0}%)</p>
         </div>
       </div>
 
       <div class="card" style="padding:13px 16px;">
-        <div class="progress-track" style="margin-top:0;height:10px;"><div class="progress-fill" style="width:${Math.round((doneTotal / 30) * 100)}%"></div></div>
+        <div class="progress-track" style="margin-top:0;height:10px;"><div class="progress-fill" style="width:${DATA.plan.length ? Math.round((doneTotal / DATA.plan.length) * 100) : 0}%"></div></div>
       </div>
 
       <div class="toolbar">
         <input type="search" id="planSearchInput" class="search-input" placeholder="Search tool, lab, Python, SQL, Git..." value="${esc(planSearch)}" />
         <div class="pill-group">
-          <button type="button" class="pill ${planFilter === "all" ? "active" : ""}" data-plan-filter="all">All (30)</button>
-          <button type="button" class="pill ${planFilter === "todo" ? "active" : ""}" data-plan-filter="todo">Remaining (${30 - doneTotal})</button>
+          <button type="button" class="pill ${planFilter === "all" ? "active" : ""}" data-plan-filter="all">All (${DATA.plan.length})</button>
+          <button type="button" class="pill ${planFilter === "todo" ? "active" : ""}" data-plan-filter="todo">Remaining (${DATA.plan.length - doneTotal})</button>
           <button type="button" class="pill ${planFilter === "done" ? "active" : ""}" data-plan-filter="done">Done (${doneTotal})</button>
         </div>
       </div>
@@ -871,6 +884,74 @@
       </section>
 
       <section class="card">
+        <div class="card-title-row">
+          <h2 class="card-title">📄 Excel Schedule &amp; Older Plans</h2>
+          <span class="badge ${state.customWorkbook ? "badge-opt" : "badge-neutral"}">${state.customWorkbook ? "Custom Excel" : "Default Plan"}</span>
+        </div>
+        <div class="focus-item" style="margin-bottom:10px;">
+          <div class="focus-item-label">Currently active Excel file</div>
+          <div class="focus-item-value">${state.customWorkbook ? esc(state.customWorkbook.fileName) : "Built-in 30-day-plan-updated.xlsx"}</div>
+          <div class="view-subtitle" style="margin:3px 0 0;">
+            ${DATA.plan.length} plan days · ${DATA.timetable.length} routine slots · ${DATA.tools.length} tools · ${DATA.shopping.length} shopping items
+            ${state.customWorkbook?.uploadedAt ? ` · Uploaded ${esc(new Date(state.customWorkbook.uploadedAt).toLocaleDateString())}` : ""}
+          </div>
+        </div>
+        <label class="check-row" style="padding:8px 11px;margin:0 0 10px;cursor:pointer;">
+          <input type="checkbox" id="excelResetCycleCheck" checked />
+          <div class="check-body">
+            <div class="check-title" style="font-size:0.84rem;">Start fresh cycle when uploading</div>
+            <div class="check-sub">Automatically archives the current plan + progress into Older Excel Plans below before loading the new file.</div>
+          </div>
+        </label>
+        <div class="btn-row">
+          <button type="button" id="uploadExcelBtn" class="btn btn-sm btn-primary">📤 Upload New Excel (.xlsx / .csv)</button>
+          <button type="button" id="downloadTemplateBtn" class="btn btn-sm">⬇️ Download Template (.csv)</button>
+          ${state.customWorkbook ? '<button type="button" id="deleteActiveExcelBtn" class="btn btn-sm btn-danger">🗑️ Delete &amp; Use Default</button>' : ""}
+        </div>
+
+        <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);">
+          <div class="focus-item-label" style="margin-bottom:8px;">Older Excel Plans Archive (${(state.archivedPlans || []).length})</div>
+          ${(state.archivedPlans || []).length ? `
+            <div style="display:grid;gap:8px;">
+              ${state.archivedPlans.map((arch) => {
+                const aPlan = arch.data?.plan || [];
+                const aDone = aPlan.filter((d) => arch.doneDays && arch.doneDays[String(d.day)]).length;
+                const isOpen = viewingArchiveId === arch.id;
+                const aNotes = Object.values(arch.dayNotes || {}).filter(Boolean).length;
+                return `
+                  <div class="focus-item">
+                    <div class="card-title-row" style="margin-bottom:4px;">
+                      <div>
+                        <div style="font-weight:700;font-size:0.9rem;">${esc(arch.fileName)}</div>
+                        <div class="view-subtitle" style="margin:2px 0 0;">Archived ${esc(new Date(arch.archivedAt).toLocaleDateString())} · ${aDone}/${aPlan.length} days done · ${aNotes} notes</div>
+                      </div>
+                      <div class="btn-row">
+                        <button type="button" class="btn btn-sm" data-view-archive="${esc(arch.id)}">${isOpen ? "Hide" : "👁 View"}</button>
+                        <button type="button" class="btn btn-sm" data-restore-archive="${esc(arch.id)}">↺ Restore</button>
+                        <button type="button" class="btn btn-sm" data-export-archive="${esc(arch.id)}">⬇ CSV</button>
+                        <button type="button" class="btn btn-sm btn-danger" data-delete-archive="${esc(arch.id)}">🗑</button>
+                      </div>
+                    </div>
+                    ${isOpen ? `
+                      <div style="margin-top:8px;max-height:220px;overflow-y:auto;display:grid;gap:5px;border-top:1px solid var(--border);padding-top:8px;">
+                        ${aPlan.map((d) => `
+                          <div style="font-size:0.8rem;display:flex;gap:8px;align-items:baseline;">
+                            <span style="min-width:18px;">${arch.doneDays?.[String(d.day)] ? "✅" : "⬜"}</span>
+                            <strong>Day ${d.day}</strong>
+                            <span>${esc(d.tool)} — ${esc(d.lab)}</span>
+                          </div>
+                        `).join("")}
+                      </div>
+                    ` : ""}
+                  </div>
+                `;
+              }).join("")}
+            </div>
+          ` : `<p class="view-subtitle" style="margin:0;">No archived plans yet. When you upload a new Excel file with <em>Start fresh cycle</em> checked, your completed plan and progress are automatically saved here so you can view, restore, or export them anytime.</p>`}
+        </div>
+      </section>
+
+      <section class="card">
         <h2 class="card-title" style="margin-bottom:6px;">Manual Backup &amp; Excel Export</h2>
         <div class="btn-row">
           <button type="button" id="exportJsonBtn" class="btn btn-primary">⬇️ Export Backup (.json)</button>
@@ -973,7 +1054,7 @@
       render();
     });
     if (next) next.addEventListener("click", () => {
-      state.activeDay = Math.min(30, state.activeDay + 1);
+      state.activeDay = Math.min(DATA.plan.length, state.activeDay + 1);
       saveState();
       render();
     });
@@ -1016,24 +1097,49 @@
     URL.revokeObjectURL(url);
   }
 
-  function exportCsv() {
+  function exportPlanCsvFrom(planData, doneMap, notesMap, filename) {
     const csvEsc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
     const rows = [["Day", "Tool", "Hands-on lab", "Python/SQL/Git/Speak", "Done", "Notes"]];
-    for (const d of DATA.plan) {
+    for (const d of (planData || [])) {
       rows.push([
         d.day, d.tool, d.lab, d.task,
-        state.doneDays[String(d.day)] ? "Yes" : "No",
-        state.dayNotes[String(d.day)] || ""
+        doneMap && doneMap[String(d.day)] ? "Yes" : "No",
+        (notesMap && notesMap[String(d.day)]) || ""
       ]);
     }
     const csv = rows.map((r) => r.map(csvEsc).join(",")).join("\r\n");
-    downloadFile("30-day-plan-progress.csv", csv, "text/csv;charset=utf-8");
-    showToast("Exported 30-day-plan-progress.csv");
+    downloadFile(filename, csv, "text/csv;charset=utf-8");
+  }
+
+  function exportCsv() {
+    exportPlanCsvFrom(DATA.plan, state.doneDays, state.dayNotes, "daily-tracker-plan-progress.csv");
+    showToast("Exported daily-tracker-plan-progress.csv");
+  }
+
+  function archiveCurrentPlan() {
+    if (!Array.isArray(state.archivedPlans)) state.archivedPlans = [];
+    const currentName = state.customWorkbook?.fileName || "Built-in 30-day-plan-updated.xlsx";
+    state.archivedPlans.unshift({
+      id: `arch_${Date.now()}`,
+      fileName: currentName,
+      archivedAt: new Date().toISOString(),
+      doneDays: structuredClone(state.doneDays || {}),
+      dayNotes: structuredClone(state.dayNotes || {}),
+      jobApps: structuredClone(state.jobApps || {}),
+      data: structuredClone(DATA),
+    });
+    if (state.archivedPlans.length > 5) state.archivedPlans = state.archivedPlans.slice(0, 5);
   }
 
   function restoreFromObject(parsed) {
     if (!parsed || typeof parsed !== "object") throw new Error("Invalid backup format");
-    state = { ...structuredClone(DEFAULT_STATE), ...parsed };
+    state = {
+      ...structuredClone(DEFAULT_STATE),
+      ...parsed,
+      archivedPlans: Array.isArray(parsed.archivedPlans) ? parsed.archivedPlans : [],
+      reminders: { ...DEFAULT_STATE.reminders, ...(parsed.reminders || {}) },
+    };
+    syncActiveData();
     applyTheme(state.theme || "light");
     saveState();
     render();
@@ -1366,6 +1472,73 @@
       showToast("Signed out of cloud sync");
     });
 
+    // Sync view — Excel Schedule Manager & Older Plans Archive
+    const uploadExcelBtn = document.getElementById("uploadExcelBtn");
+    if (uploadExcelBtn) uploadExcelBtn.addEventListener("click", () => {
+      document.getElementById("excelFileInput").click();
+    });
+    const downloadTemplateBtn = document.getElementById("downloadTemplateBtn");
+    if (downloadTemplateBtn) downloadTemplateBtn.addEventListener("click", () => {
+      downloadFile("next-30-day-plan-template.csv", window.xlsxImporter.buildTemplateCsv(), "text/csv;charset=utf-8");
+      showToast("Downloaded template CSV");
+    });
+    const deleteActiveExcelBtn = document.getElementById("deleteActiveExcelBtn");
+    if (deleteActiveExcelBtn) deleteActiveExcelBtn.addEventListener("click", () => {
+      if (!confirm("Remove the custom Excel schedule and revert to the built-in 30-day plan? (Your current plan will be saved to Older Excel Plans first.)")) return;
+      archiveCurrentPlan();
+      state.customWorkbook = null;
+      syncActiveData();
+      saveState();
+      render();
+      showToast("Reverted to default plan (previous saved in Archive)");
+    });
+    document.querySelectorAll("[data-view-archive]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.dataset.viewArchive;
+        viewingArchiveId = viewingArchiveId === id ? null : id;
+        render();
+      });
+    });
+    document.querySelectorAll("[data-restore-archive]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const target = (state.archivedPlans || []).find((a) => a.id === btn.dataset.restoreArchive);
+        if (!target || !target.data) return;
+        if (!confirm(`Restore "${target.fileName}" as your active schedule? (Your current plan will be archived first.)`)) return;
+        archiveCurrentPlan();
+        state.archivedPlans = state.archivedPlans.filter((a) => a.id !== target.id);
+        state.customWorkbook = { fileName: target.fileName, uploadedAt: target.archivedAt, updatedSheets: [], data: structuredClone(target.data) };
+        state.doneDays = structuredClone(target.doneDays || {});
+        state.dayNotes = structuredClone(target.dayNotes || {});
+        state.jobApps = structuredClone(target.jobApps || {});
+        state.activeDay = 1;
+        syncActiveData();
+        saveState();
+        render();
+        showToast(`Restored: ${target.fileName}`);
+      });
+    });
+    document.querySelectorAll("[data-export-archive]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const target = (state.archivedPlans || []).find((a) => a.id === btn.dataset.exportArchive);
+        if (!target || !target.data) return;
+        const safeName = target.fileName.replace(/\.[^.]+$/, "").replace(/[^a-zA-Z0-9_-]+/g, "-");
+        exportPlanCsvFrom(target.data.plan, target.doneDays, target.dayNotes, `${safeName}-archive.csv`);
+        showToast(`Exported ${safeName}-archive.csv`);
+      });
+    });
+    document.querySelectorAll("[data-delete-archive]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const target = (state.archivedPlans || []).find((a) => a.id === btn.dataset.deleteArchive);
+        if (!target) return;
+        if (!confirm(`Permanently delete archived plan "${target.fileName}"?`)) return;
+        state.archivedPlans = state.archivedPlans.filter((a) => a.id !== target.id);
+        if (viewingArchiveId === target.id) viewingArchiveId = null;
+        saveState();
+        render();
+        showToast("Archived plan deleted");
+      });
+    });
+
     // Sync view — Schedule & Backup
     const applyDate = document.getElementById("applyStartDateBtn");
     if (applyDate) applyDate.addEventListener("click", () => {
@@ -1550,6 +1723,39 @@
       e.target.value = "";
     };
     reader.readAsText(file);
+  });
+
+  document.getElementById("excelFileInput").addEventListener("change", async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      const parsed = await window.xlsxImporter.parseExcelFile(file, DATA);
+      const startFresh = !!document.getElementById("excelResetCycleCheck")?.checked;
+      if (startFresh) {
+        archiveCurrentPlan();
+        state.doneDays = {};
+        state.dayNotes = {};
+        state.timetableChecks = {};
+        state.jobApps = {};
+        state.boughtItems = {};
+        state.activeDay = 1;
+        state.startDate = new Date().toISOString().slice(0, 10);
+      }
+      state.customWorkbook = {
+        fileName: parsed.fileName,
+        uploadedAt: new Date().toISOString(),
+        updatedSheets: parsed.updatedSheets,
+        data: parsed.workbook,
+      };
+      syncActiveData();
+      saveState();
+      render();
+      showToast(`Loaded ${parsed.fileName}: ${parsed.updatedSheets.join(", ")}`);
+    } catch (err) {
+      showToast(`Excel import failed: ${err.message}`);
+    } finally {
+      e.target.value = "";
+    }
   });
 
   // Auto-select today's plan day if startDate is set

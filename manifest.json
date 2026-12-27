@@ -1,6 +1,6 @@
 {
-  "name": "30 Day Plan",
-  "short_name": "30 Day Plan",
+  "name": "Daily Tracker",
+  "short_name": "Daily Tracker",
   "description": "Track your 30-day cybersecurity study plan, daily timetable, tools & resources, vegetable shopping, cooking plan, and job applications.",
   "start_url": "./index.html",
   "scope": "./",
